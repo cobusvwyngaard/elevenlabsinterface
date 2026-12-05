@@ -60,14 +60,17 @@ p {
 
 .layout {
   display: grid;
-  gap: 24px;
+  gap: 20px;
   grid-template-columns: 320px minmax(0, 1fr);
-  margin-top: 24px;
+  align-items: start;
+  margin-top: 16px;
 }
 
 .workspace {
   display: grid;
-  gap: 24px;
+  gap: 20px;
+  align-content: start;
+  min-width: 0;
 }
 
 .card {
@@ -152,8 +155,8 @@ p {
   text-align: left;
   border: 1px solid rgba(58, 54, 47, 0.1);
   background: rgba(255, 255, 255, 0.5);
-  padding: 14px 16px;
-  border-radius: 16px;
+  padding: 10px 12px;
+  border-radius: 14px;
   cursor: pointer;
   transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
 }
@@ -167,14 +170,27 @@ p {
 
 .history-item strong {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-item > div:not(.history-meta) {
+  font-size: 0.82rem;
+  color: var(--muted);
 }
 
 .history-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.history-meta .pill {
+  padding: 2px 8px;
+  font-size: 0.75rem;
 }
 
 .pill {
@@ -487,8 +503,8 @@ textarea:disabled {
 }
 
 .delete-card {
-  margin: 14px 0 18px;
-  padding: 18px;
+  margin: 12px 0 14px;
+  padding: 10px 16px;
   border-radius: 18px;
   background: rgba(255, 247, 244, 0.8);
   border: 1px solid rgba(159, 58, 50, 0.18);
@@ -515,27 +531,28 @@ textarea:disabled {
 
 .metadata-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 18px;
-  margin: 18px 0 22px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin: 14px 0 18px;
 }
 
 .metadata-grid div {
-  padding: 12px 14px;
-  border-radius: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.56);
   border: 1px solid rgba(58, 54, 47, 0.08);
 }
 
 .metadata-grid dt {
-  font-size: 0.78rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 
 .metadata-grid dd {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
@@ -672,7 +689,6 @@ textarea:disabled {
   .hero,
   .results-columns,
   .results-lower-grid,
-  .metadata-grid,
   .usage-grid {
     grid-template-columns: 1fr;
   }
@@ -1000,4 +1016,237 @@ textarea:disabled {
 .group-member-name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Layout: a slim header that stays put, a history sidebar that scrolls on its own, and the
+   key and usage cards folded to one line each, so the form and the transcript sit close together
+   however long the history grows.
+   --------------------------------------------------------------------------------------------- */
+
+:root {
+  --sticky-gap: 12px;
+  --topbar-height: 64px;
+}
+
+.topbar {
+  position: sticky;
+  top: var(--sticky-gap);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  min-height: var(--topbar-height);
+  padding: 10px 22px;
+}
+
+.topbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+
+.topbar h1 {
+  font-size: 1.3rem;
+}
+
+.topbar .signed-in-as {
+  margin: 0;
+}
+
+.topbar-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.topbar-nav a {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(58, 54, 47, 0.12);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+
+.topbar-nav a:hover {
+  border-color: rgba(155, 77, 47, 0.4);
+}
+
+/* Targets of the jump links land below the header rather than under it. */
+#newJob,
+#transcriptViewer {
+  scroll-margin-top: calc(var(--topbar-height) + var(--sticky-gap) * 2);
+}
+
+.history-panel {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--sticky-gap) * 2);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--topbar-height) - var(--sticky-gap) * 3);
+  padding: 18px;
+}
+
+.history-head {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(58, 54, 47, 0.1);
+}
+
+.history-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.history-title h2 {
+  font-size: 1.2rem;
+}
+
+.history-head input[type="search"] {
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+
+.small-buttons {
+  gap: 6px;
+}
+
+.small-buttons .ghost-button {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -6px;
+  padding: 12px 6px 4px;
+}
+
+.history-scroll .history-list {
+  gap: 8px;
+}
+
+.account-row {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+/* An opened card takes the full row; folded, the two sit side by side as one-line bars. */
+.collapsible-card[open] {
+  grid-column: 1 / -1;
+}
+
+.key-card.collapsible-card,
+.usage-card.collapsible-card {
+  padding: 0;
+}
+
+.collapsible-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-summary::before {
+  content: "▸";
+  color: var(--accent);
+  transition: transform 160ms ease;
+}
+
+.collapsible-card[open] > .collapsible-summary::before {
+  transform: rotate(90deg);
+}
+
+.summary-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+}
+
+.collapsible-body {
+  padding: 4px 20px 20px;
+}
+
+.usage-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1100px) {
+  /* One column: the history goes above the workspace, so it is capped instead of pushing the
+     form a whole history's length down the page. */
+  .history-panel {
+    position: static;
+    max-height: none;
+  }
+
+  .history-scroll {
+    max-height: 320px;
+  }
+
+  .account-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    position: static;
+  }
+
+  .topbar-nav {
+    display: none;
+  }
+
+  .small-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .small-buttons .ghost-button {
+    width: auto;
+  }
+}
+
+.delete-card > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.delete-card[open] > summary {
+  margin-bottom: 10px;
+}
+
+.delete-card .button-row {
+  margin-top: 12px;
+}
+
+.advanced-panel:not([open]) > summary {
+  margin-bottom: 0;
 }

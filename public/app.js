@@ -26,6 +26,13 @@ const elements = {
   apiKeyInput: document.getElementById("apiKeyInput"),
   savedKeyStatus: document.getElementById("savedKeyStatus"),
   removeKeyButton: document.getElementById("removeKeyButton"),
+  keyCard: document.getElementById("keyCard"),
+  usageCard: document.getElementById("usageCard"),
+  usageSummary: document.getElementById("usageSummary"),
+  advancedPanel: document.getElementById("advancedPanel"),
+  historyFilter: document.getElementById("historyFilter"),
+  historyCount: document.getElementById("historyCount"),
+  resultsCard: document.getElementById("transcriptViewer"),
   transcriptionForm: document.getElementById("transcriptionForm"),
   sourceModeInputs: [...document.querySelectorAll("input[name='source_mode']")],
   uploadPanel: document.getElementById("uploadPanel"),
@@ -216,6 +223,76 @@ function modelCapabilities(modelId = elements.modelSelect.value) {
 
 function modelLabel(modelId) {
   return (bootstrap.models || []).find((model) => model.value === modelId)?.label || modelId;
+}
+
+/**
+ * Folding panels remember whether they were left open, per browser. Only a choice the person made
+ * is stored; until then `fallback` decides.
+ */
+const PANEL_STATE_KEY = "workbench.panels";
+
+function readPanelState() {
+  try {
+    return JSON.parse(localStorage.getItem(PANEL_STATE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function restorePanel(details, fallback) {
+  if (!details) {
+    return;
+  }
+  const saved = readPanelState()[details.id];
+  setPanelOpen(details, typeof saved === "boolean" ? saved : fallback);
+}
+
+function rememberPanel(details) {
+  if (!details) {
+    return;
+  }
+  details.addEventListener("toggle", () => {
+    // Opened or closed by code (a key saved, a key missing) is not a preference.
+    if (details.dataset.autoToggle) {
+      delete details.dataset.autoToggle;
+      return;
+    }
+    const panels = readPanelState();
+    panels[details.id] = details.open;
+    try {
+      localStorage.setItem(PANEL_STATE_KEY, JSON.stringify(panels));
+    } catch {
+      // Storage refused (private mode, quota): the panel still works, it just is not remembered.
+    }
+  });
+}
+
+function setPanelOpen(details, open) {
+  if (!details || details.open === open) {
+    return;
+  }
+  details.dataset.autoToggle = "1";
+  details.open = open;
+}
+
+/** Brings the transcript viewer into view unless its top is already on screen. */
+function revealResults() {
+  const card = elements.resultsCard;
+  if (!card) {
+    return;
+  }
+  const top = card.getBoundingClientRect().top;
+  if (top < 0 || top > window.innerHeight * 0.6) {
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function historyQuery() {
+  return (elements.historyFilter?.value || "").trim().toLowerCase();
+}
+
+function matchesHistoryQuery(query, ...values) {
+  return !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
 }
 
 function selectedEntityDetection() {
@@ -1025,8 +1102,11 @@ async function fetchJson(url, options = {}) {
 function renderKeyState(settings) {
   if (settings.api_key_saved) {
     setStatus(elements.savedKeyStatus, `Saved key: ${settings.api_key_masked}`, "success");
+    restorePanel(elements.keyCard, false);
   } else {
     setStatus(elements.savedKeyStatus, "No saved key");
+    // Nothing can run without a key, so its form is shown whatever was remembered.
+    setPanelOpen(elements.keyCard, true);
   }
   state.keytermPresets = settings.keyterm_presets || [];
   populateKeytermPresets();
@@ -1323,6 +1403,10 @@ function renderUsage(payload) {
   elements.usageUpdated.textContent = `Updated: ${formatDateTime(payload.fetched_at)}`;
   elements.usageChartTotal.textContent = `7-day total: ${formatNumber(history.total)}`;
   renderUsageChart(history);
+  const reset = subscription.next_reset_at
+    ? ` · resets ${new Date(subscription.next_reset_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+    : "";
+  elements.usageSummary.textContent = `${formatNumber(subscription.credits_remaining)} credits left${reset}`;
 }
 
 function resetUsagePanel(message, tone = "") {
@@ -1335,6 +1419,7 @@ function resetUsagePanel(message, tone = "") {
   elements.usageReset.textContent = "-";
   elements.usageTier.textContent = "Tier: -";
   elements.usageUpdated.textContent = "Updated: -";
+  elements.usageSummary.textContent = tone === "error" ? "Could not load usage" : "—";
   setStatus(elements.usageStatus, message, tone);
 }
 
@@ -1574,7 +1659,10 @@ function renderGroups() {
   if (!elements.groupList) {
     return;
   }
-  const groups = uploadGroups();
+  const query = historyQuery();
+  const groups = uploadGroups().filter((group) =>
+    matchesHistoryQuery(query, groupLabel(group), ...group.jobs.map((job) => job.source_label))
+  );
   elements.groupSection.classList.toggle("hidden", groups.length === 0);
   elements.groupList.innerHTML = "";
 
@@ -1760,13 +1848,25 @@ function renderHistory() {
   }
   elements.historyList.innerHTML = "";
   if (state.jobs.length === 0) {
+    elements.historyCount.textContent = "";
     elements.historyList.innerHTML = state.hiddenJobCount > 0 && !state.showHidden
       ? '<li class="empty-note">No visible jobs. Use "Show hidden" to review hidden or superseded entries.</li>'
       : '<li class="empty-note">No jobs yet.</li>';
     return;
   }
 
-  state.jobs.forEach((job) => {
+  const query = historyQuery();
+  const visibleJobs = state.jobs.filter((job) =>
+    matchesHistoryQuery(query, job.source_label, job.status, job.model, job.audio_type)
+  );
+  elements.historyCount.textContent = query
+    ? `${visibleJobs.length} of ${state.jobs.length}`
+    : `${state.jobs.length} job${state.jobs.length === 1 ? "" : "s"}`;
+  if (visibleJobs.length === 0) {
+    elements.historyList.innerHTML = '<li class="empty-note">No jobs match the filter.</li>';
+  }
+
+  visibleJobs.forEach((job) => {
     const batchLabel = job.batch_count > 1 ? `Batch ${job.batch_index}/${job.batch_count}` : "";
     const remoteMeta = remotePresenceMeta(job);
     const hidden = hiddenMeta(job);
@@ -1796,11 +1896,15 @@ function renderHistory() {
       elements.groupPanel?.classList.add("hidden");
       renderGroups();
       await openJob(jobId);
+      revealResults();
     });
   });
 
   elements.groupList?.querySelectorAll("[data-batch-id]").forEach((button) => {
-    button.addEventListener("click", () => openGroup(button.getAttribute("data-batch-id")));
+    button.addEventListener("click", () => {
+      openGroup(button.getAttribute("data-batch-id"));
+      revealResults();
+    });
   });
 }
 
@@ -2288,6 +2392,7 @@ elements.apiKeyForm.addEventListener("submit", async (event) => {
     });
     elements.apiKeyInput.value = "";
     setStatus(elements.savedKeyStatus, `Saved key: ${payload.masked}`, "success");
+    setPanelOpen(elements.keyCard, false);
     await loadUsage();
   } catch (error) {
     setStatus(elements.savedKeyStatus, error.message, "error");
@@ -2299,6 +2404,7 @@ elements.removeKeyButton.addEventListener("click", async () => {
   try {
     await fetchJson("/api/settings/api-key", { method: "DELETE" });
     setStatus(elements.savedKeyStatus, "No saved key");
+    setPanelOpen(elements.keyCard, true);
     stopUsageRefresh();
     resetUsagePanel("Save an API key to load usage.");
   } catch (error) {
@@ -2436,6 +2542,20 @@ elements.multiChannelInput.addEventListener("change", syncControls);
 elements.diarizeInput.addEventListener("change", syncControls);
 elements.numSpeakersInput.addEventListener("input", syncControls);
 elements.keytermsInput.addEventListener("input", updateKeytermsHint);
+// The header wraps to two lines on narrower screens; whatever sits below it is offset by its real
+// height, not an assumed one.
+const topbar = document.querySelector(".topbar");
+if (topbar && "ResizeObserver" in window) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--topbar-height", `${topbar.offsetHeight}px`);
+  }).observe(topbar);
+}
+elements.historyFilter?.addEventListener("input", renderHistory);
+rememberPanel(elements.keyCard);
+rememberPanel(elements.usageCard);
+rememberPanel(elements.advancedPanel);
+restorePanel(elements.usageCard, false);
+restorePanel(elements.advancedPanel, true);
 elements.refreshHistoryButton.addEventListener("click", async () => {
   await loadJobs();
 });

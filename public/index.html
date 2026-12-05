@@ -30,63 +30,56 @@
     </div>
 
     <div class="shell hidden" id="appShell">
-      <header class="hero card">
-        <div>
+      <header class="topbar card">
+        <div class="topbar-title">
           <p class="eyebrow">Transcription studio</p>
           <h1>ElevenLabs Transcription Workbench</h1>
-          <p class="hero-copy">
-            Run batch transcriptions from a clean UI, keep your API key server-side,
-            and reopen prior jobs whenever you need them.
-          </p>
-          <p class="signed-in-as">
-            Signed in as <strong id="accountLabel">—</strong>
-            <button id="signOutButton" class="link-button" type="button">Sign out</button>
-          </p>
         </div>
-        <div class="hero-stats">
-          <div class="stat">
-            <span class="stat-label">Source modes</span>
-            <strong>Upload + HTTPS</strong>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Stored on Cloudflare</span>
-            <strong>History + exports</strong>
-          </div>
-        </div>
+        <nav class="topbar-nav" aria-label="Sections">
+          <a href="#newJob">New job</a>
+          <a href="#transcriptViewer">Transcript</a>
+        </nav>
+        <p class="signed-in-as">
+          Signed in as <strong id="accountLabel">—</strong>
+          <button id="signOutButton" class="link-button" type="button">Sign out</button>
+        </p>
       </header>
 
       <div class="layout">
         <aside class="history-panel card">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">History</p>
+          <div class="history-head">
+            <div class="history-title">
               <h2>Recent Jobs</h2>
+              <span id="historyCount" class="result-meta"></span>
             </div>
-            <div class="button-row">
+            <input id="historyFilter" type="search" placeholder="Filter by name, status or model" aria-label="Filter jobs">
+            <div class="button-row small-buttons">
               <button id="showHiddenButton" class="ghost-button" type="button">Show hidden</button>
               <button id="auditRemoteButton" class="ghost-button" type="button">Audit ElevenLabs</button>
               <button id="refreshHistoryButton" class="ghost-button" type="button">Refresh</button>
             </div>
           </div>
-          <div id="groupSection" class="group-section hidden">
-            <h3 class="group-heading">File groups</h3>
-            <ul id="groupList" class="history-list"></ul>
+          <div class="history-scroll">
+            <div id="groupSection" class="group-section hidden">
+              <h3 class="group-heading">File groups</h3>
+              <ul id="groupList" class="history-list"></ul>
+            </div>
+            <ul id="historyList" class="history-list">
+              <li class="empty-note">No jobs yet.</li>
+            </ul>
           </div>
-          <ul id="historyList" class="history-list">
-            <li class="empty-note">No jobs yet.</li>
-          </ul>
         </aside>
 
         <main class="workspace">
-          <section class="card key-card">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Credentials</p>
-                <h2>ElevenLabs API Key</h2>
-              </div>
-              <p id="savedKeyStatus" class="key-status">No saved key</p>
-            </div>
-            <form id="apiKeyForm" class="key-form">
+          <div class="account-row">
+          <details id="keyCard" class="card key-card collapsible-card">
+            <summary class="collapsible-summary">
+              <span class="summary-title">
+                <strong>ElevenLabs API Key</strong>
+              </span>
+              <span id="savedKeyStatus" class="key-status">No saved key</span>
+            </summary>
+            <form id="apiKeyForm" class="key-form collapsible-body">
               <label class="field">
                 <span>API key</span>
                 <input id="apiKeyInput" name="api_key" type="password" placeholder="Paste your ElevenLabs key">
@@ -96,18 +89,20 @@
                 <button id="removeKeyButton" class="ghost-button" type="button">Remove key</button>
               </div>
             </form>
-          </section>
+          </details>
 
-          <section class="card usage-card">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Usage</p>
-                <h2>Credits &amp; Activity</h2>
-              </div>
+          <details id="usageCard" class="card usage-card collapsible-card">
+            <summary class="collapsible-summary">
+              <span class="summary-title">
+                <strong>Credits &amp; Activity</strong>
+              </span>
+              <span id="usageSummary" class="result-meta">—</span>
+            </summary>
+            <div class="collapsible-body">
+            <div class="usage-toolbar">
+              <p id="usageStatus" class="status-message">Save an API key to load usage.</p>
               <button id="refreshUsageButton" class="ghost-button" type="button">Refresh usage</button>
             </div>
-
-            <p id="usageStatus" class="status-message">Save an API key to load usage.</p>
 
             <div id="usagePanel" class="hidden">
               <div class="usage-grid">
@@ -142,9 +137,11 @@
                 <div id="usageChart" class="usage-chart"></div>
               </div>
             </div>
-          </section>
+            </div>
+          </details>
+          </div>
 
-          <section class="card form-card">
+          <section id="newJob" class="card form-card">
             <div class="panel-header">
               <div>
                 <p class="eyebrow">Transcribe</p>
@@ -190,6 +187,7 @@
                 </div>
                 <p class="result-meta">Select one or more files. Each file becomes its own ElevenLabs transcription job and uses credits separately.</p>
 
+                <div class="form-grid">
                 <label class="field">
                   <span>Compress before uploading</span>
                   <select id="compressionMode" name="compression_mode">
@@ -207,6 +205,7 @@
                     <option value="64000">Highest — 64 kbps</option>
                   </select>
                 </label>
+                </div>
 
                 <p class="result-meta" id="compressionHint"></p>
               </div>
@@ -279,7 +278,7 @@
                 </label>
               </div>
 
-              <details class="advanced-panel" open>
+              <details id="advancedPanel" class="advanced-panel" open>
                 <summary>Advanced settings</summary>
                 <div class="form-grid">
                   <label class="checkbox-field">
@@ -388,7 +387,7 @@
             </form>
           </section>
 
-          <section class="card results-card">
+          <section id="transcriptViewer" class="card results-card">
             <div class="panel-header">
               <div>
                 <p class="eyebrow">Results</p>
@@ -434,13 +433,9 @@
               </label>
               <p class="result-meta">Used for every download below. The extension is added for you.</p>
               <div id="downloads" class="downloads"></div>
-              <section id="deletePanel" class="card delete-card hidden">
-                <div class="panel-header compact-header">
-                  <div>
-                    <h3>Delete This Transcript</h3>
-                    <p id="deleteHelpText" class="result-meta">Choose what should be removed from this app and from ElevenLabs.</p>
-                  </div>
-                </div>
+              <details id="deletePanel" class="card delete-card hidden">
+                <summary>Hide or delete this transcript</summary>
+                <p id="deleteHelpText" class="result-meta">Choose what should be removed from this app and from ElevenLabs.</p>
                 <div class="button-row">
                   <button id="verifyRemoteButton" class="ghost-button" type="button">Check ElevenLabs copy</button>
                   <button id="hideJobButton" class="ghost-button" type="button">Hide from list</button>
@@ -448,7 +443,7 @@
                   <button id="deleteRemoteButton" class="ghost-button" type="button">Delete ElevenLabs data</button>
                   <button id="deleteBothButton" class="danger-button" type="button">Delete both</button>
                 </div>
-              </section>
+              </details>
               <dl id="metadataGrid" class="metadata-grid"></dl>
 
               <div class="results-columns">
