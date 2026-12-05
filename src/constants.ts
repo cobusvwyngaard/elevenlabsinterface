@@ -14,9 +14,67 @@ export const AUDIO_TYPES: Option[] = [
 ];
 
 export const MODELS: Option[] = [
+  { value: "scribe_v3", label: "Scribe v3" },
   { value: "scribe_v2", label: "Scribe v2" },
   { value: "scribe_v1", label: "Scribe v1" },
 ];
+
+export const DEFAULT_MODEL = "scribe_v3";
+
+/**
+ * What each model accepts beyond the basics. Features are gated by this table rather than by
+ * comparing against one model id, so a newer model does not silently lose them.
+ */
+export interface ModelCapabilities {
+  no_verbatim: boolean;
+  keyterms: boolean;
+  /** ElevenLabs refuses a request carrying more keyterms than this. */
+  max_keyterms: number;
+  entity_detection: boolean;
+  secondary_language_codes: boolean;
+  numbers_format: boolean;
+}
+
+export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
+  scribe_v3: {
+    no_verbatim: true,
+    keyterms: true,
+    max_keyterms: 1000,
+    entity_detection: true,
+    secondary_language_codes: true,
+    numbers_format: true,
+  },
+  scribe_v2: {
+    no_verbatim: true,
+    keyterms: true,
+    max_keyterms: 100,
+    entity_detection: true,
+    secondary_language_codes: false,
+    numbers_format: false,
+  },
+  scribe_v1: {
+    no_verbatim: false,
+    keyterms: false,
+    max_keyterms: 0,
+    entity_detection: false,
+    secondary_language_codes: false,
+    numbers_format: false,
+  },
+};
+
+export function capabilitiesFor(modelId: string): ModelCapabilities {
+  return MODEL_CAPABILITIES[modelId] ?? MODEL_CAPABILITIES.scribe_v1;
+}
+
+export const NUMBERS_FORMATS: Option[] = [
+  { value: "", label: "Model default" },
+  { value: "digits", label: "Digits (42)" },
+  { value: "words", label: "Words (forty-two)" },
+];
+
+/** ElevenLabs' per-term keyterm limits. */
+export const MAX_KEYTERM_LENGTH = 50;
+export const MAX_KEYTERM_WORDS = 5;
 
 export const TIMESTAMP_GRANULARITIES: Option[] = [
   { value: "none", label: "None" },
@@ -68,6 +126,7 @@ export const ENTITY_DETECTION_LABELS = labelMap(ENTITY_DETECTION_OPTIONS);
 export const VALID_MODELS = new Set(MODELS.map((option) => option.value));
 export const VALID_TIMESTAMPS = new Set(TIMESTAMP_GRANULARITIES.map((option) => option.value));
 export const VALID_ENTITY_DETECTION = new Set(ENTITY_DETECTION_OPTIONS.map((option) => option.value));
+export const VALID_NUMBERS_FORMATS = new Set(NUMBERS_FORMATS.map((option) => option.value).filter(Boolean));
 
 export const TERMINAL_JOB_STATUSES = new Set(["success", "error", "cancelled"]);
 

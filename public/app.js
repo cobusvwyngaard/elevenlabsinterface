@@ -44,6 +44,10 @@ const elements = {
   numSpeakersInput: document.getElementById("numSpeakersInput"),
   diarizationThresholdInput: document.getElementById("diarizationThresholdInput"),
   keytermsInput: document.getElementById("keytermsInput"),
+  keytermsHint: document.getElementById("keytermsHint"),
+  secondaryLanguagesInput: document.getElementById("secondaryLanguagesInput"),
+  numbersFormatSelect: document.getElementById("numbersFormatSelect"),
+  modelFeatureHint: document.getElementById("modelFeatureHint"),
   keytermPresetSelect: document.getElementById("keytermPresetSelect"),
   loadKeytermPresetButton: document.getElementById("loadKeytermPresetButton"),
   saveKeytermPresetButton: document.getElementById("saveKeytermPresetButton"),
@@ -204,6 +208,16 @@ function updateSourcePanels() {
   elements.urlPanel.classList.toggle("hidden", mode !== "url");
 }
 
+const DEFAULT_MODEL = bootstrap.defaultModel || "scribe_v3";
+
+function modelCapabilities(modelId = elements.modelSelect.value) {
+  return (bootstrap.modelCapabilities || {})[modelId] || {};
+}
+
+function modelLabel(modelId) {
+  return (bootstrap.models || []).find((model) => model.value === modelId)?.label || modelId;
+}
+
 function selectedEntityDetection() {
   return elements.entityDetectionInputs.filter((input) => input.checked).map((input) => input.value);
 }
@@ -246,7 +260,11 @@ function applyDefaults(defaults) {
   elements.sourceModeInputs.forEach((input) => {
     input.checked = input.value === sourceMode;
   });
-  elements.modelSelect.value = defaults.model_id || "scribe_v2";
+  elements.modelSelect.value = defaults.model_id || DEFAULT_MODEL;
+  if (!elements.modelSelect.value) {
+    // A saved model this page no longer offers leaves the select empty.
+    elements.modelSelect.value = DEFAULT_MODEL;
+  }
   elements.languageInput.value = defaults.language_code || "";
   elements.audioTypeSelect.value = defaults.audio_type || "meeting";
   elements.timestampsSelect.value = defaults.timestamps_granularity || "word";
@@ -260,6 +278,8 @@ function applyDefaults(defaults) {
   elements.keytermsInput.value = defaults.keyterms || "";
   elements.urlInput.value = defaults.cloud_storage_url || "";
   elements.entityDetectionCustomInput.value = defaults.entity_detection_custom || "";
+  elements.secondaryLanguagesInput.value = defaults.secondary_language_codes || "";
+  elements.numbersFormatSelect.value = defaults.numbers_format || "";
 
   elements.entityDetectionInputs.forEach((input) => {
     input.checked = (defaults.entity_detection || []).includes(input.value);
@@ -269,30 +289,69 @@ function applyDefaults(defaults) {
   syncControls();
 }
 
+function updateKeytermsHint() {
+  const caps = modelCapabilities();
+  if (!caps.keyterms) {
+    elements.keytermsHint.textContent = "";
+    return;
+  }
+  const count = new Set(parseTerms(elements.keytermsInput.value).map((term) => term.toLowerCase())).size;
+  const parts = [
+    `${count} of ${caps.max_keyterms} keyterms.`,
+    "Keyterms add 20% to the cost of the transcription.",
+  ];
+  if (count > 100) {
+    parts.push("With more than 100, each file is billed for at least 20 seconds.");
+  }
+  elements.keytermsHint.textContent = parts.join(" ");
+  elements.keytermsHint.classList.toggle("error-text", count > caps.max_keyterms);
+}
+
 function syncControls() {
-  const isV2 = elements.modelSelect.value === "scribe_v2";
+  const caps = modelCapabilities();
   const multiChannel = elements.multiChannelInput.checked;
   const diarize = elements.diarizeInput.checked && !multiChannel;
   const hasSpeakerCount = Boolean(elements.numSpeakersInput.value.trim());
 
-  if (!isV2) {
+  // A checked box that is greyed out still reads as "on", so those are cleared. Typed text is
+  // kept, only disabled and left out of the submission, so switching model back restores it.
+  if (!caps.no_verbatim) {
     elements.noVerbatimInput.checked = false;
+  }
+  if (!caps.entity_detection) {
     elements.entityDetectionInputs.forEach((input) => {
       input.checked = false;
     });
     elements.entityDetectionCustomInput.value = "";
   }
 
-  elements.noVerbatimInput.disabled = !isV2;
-  elements.keytermsInput.disabled = !isV2;
-  elements.keytermPresetSelect.disabled = !isV2;
-  elements.loadKeytermPresetButton.disabled = !isV2;
-  elements.saveKeytermPresetButton.disabled = !isV2;
-  elements.deleteKeytermPresetButton.disabled = !isV2;
-  elements.entityDetectionCustomInput.disabled = !isV2;
+  elements.noVerbatimInput.disabled = !caps.no_verbatim;
+  elements.keytermsInput.disabled = !caps.keyterms;
+  elements.keytermPresetSelect.disabled = !caps.keyterms;
+  elements.loadKeytermPresetButton.disabled = !caps.keyterms;
+  elements.saveKeytermPresetButton.disabled = !caps.keyterms;
+  elements.deleteKeytermPresetButton.disabled = !caps.keyterms;
+  elements.entityDetectionCustomInput.disabled = !caps.entity_detection;
   elements.entityDetectionInputs.forEach((input) => {
-    input.disabled = !isV2;
+    input.disabled = !caps.entity_detection;
   });
+  elements.secondaryLanguagesInput.disabled = !caps.secondary_language_codes;
+  elements.numbersFormatSelect.disabled = !caps.numbers_format;
+
+  const label = modelLabel(elements.modelSelect.value);
+  const missing = [
+    !caps.no_verbatim && "reduced verbatim filler",
+    !caps.keyterms && "keyterms",
+    !caps.entity_detection && "entity detection",
+    !caps.secondary_language_codes && "secondary languages",
+    !caps.numbers_format && "number formatting",
+  ].filter(Boolean);
+  elements.modelFeatureHint.textContent = missing.length
+    ? `${label} does not support ${
+        missing.length > 1 ? `${missing.slice(0, -1).join(", ")} or ${missing.at(-1)}` : missing[0]
+      }. Those settings are turned off for this model.`
+    : "";
+  updateKeytermsHint();
 
   if (multiChannel) {
     elements.diarizeInput.checked = false;
@@ -1818,6 +1877,10 @@ async function renderJob(job) {
     ["Detected language", detectedLanguage],
     ["Source type", job.source_type],
     ["Entity detection", (effective.entity_detection || []).join(", ") || "Off"],
+    ...((effective.secondary_language_codes || []).length
+      ? [["Secondary languages", effective.secondary_language_codes.join(", ")]]
+      : []),
+    ...(effective.numbers_format ? [["Numbers", effective.numbers_format]] : []),
     ["Zero retention", effective.enable_logging === false ? "On" : "Off"],
   ];
   if (job.remote_deleted_at) {
@@ -2143,6 +2206,7 @@ async function auditRemoteJobs() {
 
 function buildSubmission(uploads) {
   const mode = activeSourceMode();
+  const caps = modelCapabilities();
   return {
     source_mode: mode,
     uploads: mode === "upload" ? uploads : [],
@@ -2158,9 +2222,11 @@ function buildSubmission(uploads) {
     zero_retention: elements.zeroRetentionInput.checked ? "true" : "false",
     num_speakers: elements.numSpeakersInput.value.trim(),
     diarization_threshold: elements.diarizationThresholdInput.value.trim(),
-    keyterms: elements.keytermsInput.value.trim(),
-    entity_detection_custom: elements.entityDetectionCustomInput.value.trim(),
-    entity_detection: selectedEntityDetection(),
+    keyterms: caps.keyterms ? elements.keytermsInput.value.trim() : "",
+    entity_detection_custom: caps.entity_detection ? elements.entityDetectionCustomInput.value.trim() : "",
+    entity_detection: caps.entity_detection ? selectedEntityDetection() : [],
+    secondary_language_codes: caps.secondary_language_codes ? elements.secondaryLanguagesInput.value.trim() : "",
+    numbers_format: caps.numbers_format ? elements.numbersFormatSelect.value : "",
   };
 }
 
@@ -2284,6 +2350,7 @@ elements.loadKeytermPresetButton.addEventListener("click", () => {
     return;
   }
   elements.keytermsInput.value = (preset.terms || []).join("\n");
+  updateKeytermsHint();
 });
 
 elements.saveKeytermPresetButton.addEventListener("click", async () => {
@@ -2368,6 +2435,7 @@ elements.modelSelect.addEventListener("change", syncControls);
 elements.multiChannelInput.addEventListener("change", syncControls);
 elements.diarizeInput.addEventListener("change", syncControls);
 elements.numSpeakersInput.addEventListener("input", syncControls);
+elements.keytermsInput.addEventListener("input", updateKeytermsHint);
 elements.refreshHistoryButton.addEventListener("click", async () => {
   await loadJobs();
 });

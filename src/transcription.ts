@@ -1,8 +1,14 @@
 import {
+  DEFAULT_MODEL,
   MAX_DIRECT_UPLOAD_BYTES,
+  MAX_KEYTERM_LENGTH,
+  MAX_KEYTERM_WORDS,
+  MODEL_LABELS,
   VALID_ENTITY_DETECTION,
   VALID_MODELS,
+  VALID_NUMBERS_FORMATS,
   VALID_TIMESTAMPS,
+  capabilitiesFor,
 } from "./constants";
 import { AUDIO_TYPE_PRESETS, presetFor } from "./presets";
 import type { EffectiveSettings, TranscriptionSubmission } from "./types";
@@ -26,6 +32,8 @@ export interface SubmissionPayload {
   keyterms?: string;
   entity_detection?: string[];
   entity_detection_custom?: string;
+  secondary_language_codes?: string;
+  numbers_format?: string;
 }
 
 export interface SubmissionFile {
@@ -59,7 +67,7 @@ export function buildSubmission(payload: SubmissionPayload, file: SubmissionFile
     throw new SubmissionError("Choose either a local file upload or an HTTPS URL.");
   }
 
-  const modelId = (payload.model_id || "scribe_v2").trim();
+  const modelId = (payload.model_id || DEFAULT_MODEL).trim();
   if (!VALID_MODELS.has(modelId)) {
     throw new SubmissionError("Choose a supported transcription model.");
   }
@@ -146,7 +154,12 @@ export function buildSubmission(payload: SubmissionPayload, file: SubmissionFile
     diarizationThreshold = null;
   }
 
-  const isV2 = modelId === "scribe_v2";
+  const capabilities = capabilitiesFor(modelId);
+  const modelLabel = MODEL_LABELS[modelId] ?? modelId;
+  const supportedBy = (feature: keyof typeof capabilities): string => {
+    const models = [...VALID_MODELS].filter((id) => capabilitiesFor(id)[feature]).map((id) => MODEL_LABELS[id] ?? id);
+    return models.length ? `${models.join(" and ")}, not ${modelLabel}` : `no model this app offers`;
+  };
 
   let keyterms = parseTerms(payload.keyterms);
   const seen = new Set<string>();
@@ -158,8 +171,19 @@ export function buildSubmission(payload: SubmissionPayload, file: SubmissionFile
     seen.add(key);
     return true;
   });
-  if (keyterms.length > 100) {
-    throw new SubmissionError("Keyterms are limited to 100 entries.");
+  for (const term of keyterms) {
+    if (term.length > MAX_KEYTERM_LENGTH) {
+      throw new SubmissionError(`Keyterm "${term}" is longer than ${MAX_KEYTERM_LENGTH} characters.`);
+    }
+    if (term.split(/\s+/).length > MAX_KEYTERM_WORDS) {
+      throw new SubmissionError(`Keyterm "${term}" has more than ${MAX_KEYTERM_WORDS} words.`);
+    }
+    if (/[<>{}\[\]\\]/.test(term)) {
+      throw new SubmissionError(`Keyterm "${term}" contains a character ElevenLabs refuses: < > { } [ ] or \\.`);
+    }
+  }
+  if (capabilities.keyterms && keyterms.length > capabilities.max_keyterms) {
+    throw new SubmissionError(`${modelLabel} accepts at most ${capabilities.max_keyterms} keyterms; ${keyterms.length} were given.`);
   }
 
   let entityDetection = [
@@ -179,24 +203,42 @@ export function buildSubmission(payload: SubmissionPayload, file: SubmissionFile
     }
   }
 
-  if (!isV2) {
-    // Only an explicit request is an error; a preset-supplied default is just dropped,
-    // otherwise scribe_v1 could never run with a preset that turns no_verbatim on.
+  let secondaryLanguages = [...new Set(parseTerms(payload.secondary_language_codes).map((code) => code.toLowerCase()))];
+  for (const code of secondaryLanguages) {
+    if (!/^[a-z]{2,3}$/.test(code)) {
+      throw new SubmissionError(`"${code}" is not a language code. Use two- or three-letter ISO codes, such as af or eng.`);
+    }
+  }
+
+  const numbersFormat: string | null = (payload.numbers_format || "").trim().toLowerCase() || null;
+  if (numbersFormat !== null && !VALID_NUMBERS_FORMATS.has(numbersFormat)) {
+    throw new SubmissionError("Choose digits or words for number formatting, or leave it on the model default.");
+  }
+
+  // Only an explicit request is an error; a preset-supplied default is just dropped,
+  // otherwise scribe_v1 could never run with a preset that turns no_verbatim on.
+  if (!capabilities.no_verbatim) {
     if (noVerbatimInput === true) {
-      throw new SubmissionError("Reduced verbatim filler is only available on Scribe v2.");
-    }
-    if (keyterms.length > 0) {
-      throw new SubmissionError("Keyterms are only available on Scribe v2.");
-    }
-    if (entityDetection.length > 0) {
-      throw new SubmissionError("Entity detection is only available on Scribe v2.");
+      throw new SubmissionError(`Reduced verbatim filler is available on ${supportedBy("no_verbatim")}.`);
     }
     noVerbatim = false;
-    keyterms = [];
-    entityDetection = [];
+  }
+  if (!capabilities.keyterms && keyterms.length > 0) {
+    throw new SubmissionError(`Keyterms are available on ${supportedBy("keyterms")}.`);
+  }
+  if (!capabilities.entity_detection && entityDetection.length > 0) {
+    throw new SubmissionError(`Entity detection is available on ${supportedBy("entity_detection")}.`);
+  }
+  if (!capabilities.secondary_language_codes && secondaryLanguages.length > 0) {
+    throw new SubmissionError(`Secondary languages are available on ${supportedBy("secondary_language_codes")}.`);
+  }
+  if (!capabilities.numbers_format && numbersFormat !== null) {
+    throw new SubmissionError(`Number formatting is available on ${supportedBy("numbers_format")}.`);
   }
 
   const languageCode = (payload.language_code || "").trim() || null;
+  // Naming the primary language again as a secondary one says nothing new.
+  secondaryLanguages = secondaryLanguages.filter((code) => code !== languageCode?.toLowerCase());
   const sourceLabel = sourceMode === "upload" ? (file.fileName ?? "Uploaded file") : cloudStorageUrl;
 
   return {
@@ -213,6 +255,8 @@ export function buildSubmission(payload: SubmissionPayload, file: SubmissionFile
     no_verbatim: noVerbatim,
     keyterms,
     entity_detection: entityDetection,
+    secondary_language_codes: secondaryLanguages,
+    numbers_format: numbersFormat,
     enable_logging: !zeroRetention,
     source_label: sourceLabel,
     cloud_storage_url: sourceMode === "url" ? cloudStorageUrl : null,
@@ -243,14 +287,28 @@ export function buildApiFields(submission: TranscriptionSubmission): [string, st
     fields.push(["diarization_threshold", String(submission.diarization_threshold)]);
   }
 
-  if (submission.model_id === "scribe_v2") {
+  // Jobs replayed from before these settings existed carry none of them, hence the fallbacks.
+  const capabilities = capabilitiesFor(submission.model_id);
+  if (capabilities.no_verbatim) {
     fields.push(["no_verbatim", String(submission.no_verbatim)]);
-    for (const term of submission.keyterms) {
+  }
+  if (capabilities.keyterms) {
+    for (const term of submission.keyterms ?? []) {
       fields.push(["keyterms", term]);
     }
-    for (const entity of submission.entity_detection) {
+  }
+  if (capabilities.entity_detection) {
+    for (const entity of submission.entity_detection ?? []) {
       fields.push(["entity_detection", entity]);
     }
+  }
+  if (capabilities.secondary_language_codes) {
+    for (const code of submission.secondary_language_codes ?? []) {
+      fields.push(["secondary_language_codes", code]);
+    }
+  }
+  if (capabilities.numbers_format && submission.numbers_format) {
+    fields.push(["numbers_format", submission.numbers_format]);
   }
 
   return fields;
@@ -273,6 +331,8 @@ export function submissionDefaults(submission: TranscriptionSubmission): Record<
     keyterms: submission.keyterms.join("\n"),
     entity_detection: submission.entity_detection,
     entity_detection_custom: "",
+    secondary_language_codes: submission.secondary_language_codes.join(", "),
+    numbers_format: submission.numbers_format ?? "",
     cloud_storage_url: submission.cloud_storage_url ?? "",
   };
 }
@@ -292,6 +352,8 @@ export function effectiveSettings(submission: TranscriptionSubmission): Effectiv
     no_verbatim: submission.no_verbatim,
     keyterms: submission.keyterms,
     entity_detection: submission.entity_detection,
+    secondary_language_codes: submission.secondary_language_codes,
+    numbers_format: submission.numbers_format,
     enable_logging: submission.enable_logging,
     source_label: submission.source_label,
     cloud_storage_url: submission.cloud_storage_url,

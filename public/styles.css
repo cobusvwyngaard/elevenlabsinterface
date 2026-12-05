@@ -373,6 +373,14 @@ textarea {
   resize: vertical;
 }
 
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: rgba(58, 54, 47, 0.06);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .toggle-grid,
 .chips,
 .button-row,
@@ -495,7 +503,8 @@ textarea {
 }
 
 .status-message.error,
-.key-status.error {
+.key-status.error,
+.result-meta.error-text {
   color: var(--danger);
 }
 

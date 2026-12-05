@@ -218,6 +218,41 @@ needs the click's transient user activation, so it is called before the file con
 awaiting a DOCX or PDF build first would spend the activation and the dialog would never appear.
 Where the API is unavailable (Firefox, Safari) it falls back to a plain download.
 
+## Models
+
+**Scribe v3** (`scribe_v3`) is the default. Scribe v2 stays selectable, and Scribe v1 is kept
+for completeness although ElevenLabs has deprecated it. All three use the same
+`POST /v1/speech-to-text` request; they differ in which options they accept:
+
+| Option | v3 | v2 | v1 |
+| --- | --- | --- | --- |
+| Reduced verbatim filler (`no_verbatim`) | yes | yes | — |
+| Keyterms | up to 1,000 | up to 100 | — |
+| Entity detection | yes | yes | — |
+| Secondary languages (`secondary_language_codes`) | yes | — | — |
+| Number formatting (`numbers_format`, digits or words) | yes | — | — |
+
+What each model accepts lives in one table, `MODEL_CAPABILITIES` in `src/constants.ts`, mirrored
+as `modelCapabilities` in `public/index.html`. The submission check, the fields sent to
+ElevenLabs and the form all read from it. Before this, those three places each asked "is this
+`scribe_v2`?", which meant adding v3 to the dropdown alone would have refused its keyterms and
+entity detection and silently dropped its no-verbatim preset. A future model is one row.
+
+A setting the chosen model cannot use is disabled on the form and left out of the submission.
+Checkboxes are cleared, because a ticked box that is greyed out still reads as on, but typed text
+is kept, so switching back restores it. A submission that still asks for something the model
+cannot do is refused with a message naming the models that can. The exception is a preset's
+`no_verbatim` default, which is dropped quietly on v1, since otherwise those presets could never run there.
+
+Keyterms are checked against ElevenLabs' own per-term rules (at most 50 characters and five
+words, none of `< > { } [ ] \`) before the job is queued, so a bad term fails at submission rather
+than after the upload. The form shows the count against the model's limit and the cost:
+keyterms add 20% to the transcription, and more than 100 makes each file billable for at least
+20 seconds.
+
+Jobs replayed from before these settings existed carry none of them, and are sent without them.
+Last-used defaults remember the model, so someone whose last job was on v2 sees v2 until they pick v3.
+
 ## Accounts and access codes
 
 Several people can use one deployment, each with their own ElevenLabs key and their own history.
@@ -494,6 +529,8 @@ Behavioural differences worth knowing:
   beyond the first 256 KB of the response, it would be missed, and the remote verify/delete
   features would report the job as having no stored id.
 - **Spec §19's defect does not apply.** R2 keys are relative by construction.
+- **Scribe v3 is the default model.** The spec allowed only `scribe_v2` and `scribe_v1`, and tied
+  `no_verbatim`, keyterms and entity detection to v2 by name. See [Models](#models).
 
 ## Verification
 

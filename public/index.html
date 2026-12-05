@@ -223,8 +223,9 @@
                 <label class="field">
                   <span>Model</span>
                   <select id="modelSelect" name="model_id">
+                    <option value="scribe_v3">Scribe v3</option>
                     <option value="scribe_v2">Scribe v2</option>
-                    <option value="scribe_v1">Scribe v1</option>
+                    <option value="scribe_v1">Scribe v1 (deprecated)</option>
                   </select>
                 </label>
 
@@ -315,7 +316,22 @@
                   <span>Diarization threshold</span>
                   <input id="diarizationThresholdInput" name="diarization_threshold" type="number" min="0" max="1" step="0.01" placeholder="Optional">
                 </label>
+
+                <label class="field">
+                  <span>Secondary languages</span>
+                  <input id="secondaryLanguagesInput" name="secondary_language_codes" type="text" placeholder="Optional, e.g. af, en">
+                </label>
+
+                <label class="field">
+                  <span>Numbers</span>
+                  <select id="numbersFormatSelect" name="numbers_format">
+                    <option value="">Model default</option>
+                    <option value="digits">Digits (42)</option>
+                    <option value="words">Words (forty-two)</option>
+                  </select>
+                </label>
               </div>
+              <p id="modelFeatureHint" class="result-meta"></p>
 
               <div class="field-group full-width">
                 <span class="field-label">Entity detection</span>
@@ -355,6 +371,7 @@
                 <span>Keyterms</span>
                 <textarea id="keytermsInput" name="keyterms" rows="4" placeholder="One term per line or comma-separated"></textarea>
               </label>
+              <p id="keytermsHint" class="result-meta"></p>
               </details>
 
               <div class="button-row">
@@ -515,9 +532,16 @@
           { value: "custom", label: "Custom" }
         ],
         models: [
+          { value: "scribe_v3", label: "Scribe v3" },
           { value: "scribe_v2", label: "Scribe v2" },
           { value: "scribe_v1", label: "Scribe v1" }
         ],
+        defaultModel: "scribe_v3",
+        modelCapabilities: {
+          scribe_v3: { no_verbatim: true, keyterms: true, max_keyterms: 1000, entity_detection: true, secondary_language_codes: true, numbers_format: true },
+          scribe_v2: { no_verbatim: true, keyterms: true, max_keyterms: 100, entity_detection: true, secondary_language_codes: false, numbers_format: false },
+          scribe_v1: { no_verbatim: false, keyterms: false, max_keyterms: 0, entity_detection: false, secondary_language_codes: false, numbers_format: false }
+        },
         timestamps: [
           { value: "none", label: "None" },
           { value: "word", label: "Word" },

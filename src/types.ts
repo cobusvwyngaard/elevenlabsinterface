@@ -41,6 +41,8 @@ export interface TranscriptionSubmission {
   no_verbatim: boolean;
   keyterms: string[];
   entity_detection: string[];
+  secondary_language_codes: string[];
+  numbers_format: string | null;
   enable_logging: boolean;
   source_label: string;
   cloud_storage_url: string | null;
@@ -70,6 +72,8 @@ export interface EffectiveSettings {
   no_verbatim?: boolean;
   keyterms?: string[];
   entity_detection?: string[];
+  secondary_language_codes?: string[];
+  numbers_format?: string | null;
   enable_logging?: boolean;
   source_label?: string;
 

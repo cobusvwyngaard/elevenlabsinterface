@@ -509,6 +509,8 @@ export class JobService {
       no_verbatim: settings.no_verbatim ?? false,
       keyterms: settings.keyterms ?? [],
       entity_detection: settings.entity_detection ?? [],
+      secondary_language_codes: settings.secondary_language_codes ?? [],
+      numbers_format: settings.numbers_format ?? null,
       enable_logging: settings.enable_logging !== false,
       source_label: record.source_label,
       cloud_storage_url: settings.cloud_storage_url ?? null,

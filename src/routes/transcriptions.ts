@@ -54,6 +54,8 @@ transcriptionRoutes.post("/api/transcriptions", async (c) => {
     keyterms: text("keyterms"),
     entity_detection: list("entity_detection"),
     entity_detection_custom: text("entity_detection_custom"),
+    secondary_language_codes: text("secondary_language_codes"),
+    numbers_format: text("numbers_format"),
   };
 
   const sourceMode = payload.source_mode === "url" ? "url" : "upload";
